@@ -180,14 +180,33 @@ elseif(PLATFORM_MACOS)
             ${NATIVE_APP_SOURCE_DIR}/Apple/Source/Classes/OSX/ModeSelectionViewController.h
         )
 
+        set(OSX_MAIN_STORYBOARD
+            ${CMAKE_SOURCE_DIR}/DiligentTools/NativeApp/Apple/Data/OSX/Base.lproj/Main.storyboard
+        )
+
         set(APPLE_RESOURCES
-            ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Base.lproj/Main.storyboard
             ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Images.xcassets/AppIcon.appiconset/dg.icns
             ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Images.xcassets/opengl-logo.png
             ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Images.xcassets/vulkan-logo.png
             ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Images.xcassets/metal-logo.png
             ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Images.xcassets/webgpu-logo.png
         )
+
+        set(COMPILE_STORYBOARD_WITH_IBTOOL FALSE)
+        if(CMAKE_GENERATOR STREQUAL "Xcode")
+            # Let Xcode place storyboard in the resources phase and compile it with ibtool.
+            set_source_files_properties(${OSX_MAIN_STORYBOARD} PROPERTIES
+                MACOSX_PACKAGE_LOCATION "Resources/Base.lproj"
+                XCODE_EXPLICIT_FILE_TYPE "file.storyboard"
+            )
+            list(APPEND APPLE_RESOURCES ${OSX_MAIN_STORYBOARD})
+        else()
+            find_program(XCRUN_EXECUTABLE xcrun)
+            if(NOT XCRUN_EXECUTABLE)
+                message(FATAL_ERROR "xcrun is required to compile ${OSX_MAIN_STORYBOARD}")
+            endif()
+            set(COMPILE_STORYBOARD_WITH_IBTOOL TRUE)
+        endif()
 
         set(APPLE_INFO_PLIST
             ${NATIVE_APP_SOURCE_DIR}/Apple/Data/OSX/Info.plist
@@ -197,6 +216,7 @@ elseif(PLATFORM_MACOS)
             ${NATIVE_APP_SOURCE_DIR}/Apple/Source/Classes/OSX
         )
 
+
         add_executable(${TARGET_NAME} MACOSX_BUNDLE ${SOURCE} ${APPLE_SOURCE} ${INCLUDE} ${APPLE_INCLUDE} ${ASSETS} ${APPLE_RESOURCES})
         string(REPLACE "_" "-" BUNDLE_NAME ${TARGET_NAME})
         set_target_properties(${TARGET_NAME} PROPERTIES
@@ -204,6 +224,17 @@ elseif(PLATFORM_MACOS)
             MACOSX_BUNDLE_INFO_PLIST "${APPLE_INFO_PLIST}"
             RESOURCE "${APPLE_RESOURCES}"
         )
+
+        if(COMPILE_STORYBOARD_WITH_IBTOOL)
+            add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${TARGET_NAME}>/../Resources/Base.lproj"
+                COMMAND ${XCRUN_EXECUTABLE} --sdk macosx ibtool --errors --warnings --notices --output-format human-readable-text
+                    --compile "$<TARGET_FILE_DIR:${TARGET_NAME}>/../Resources/Base.lproj/Main.storyboardc"
+                    "${OSX_MAIN_STORYBOARD}"
+                VERBATIM
+            )
+        endif()
+
         source_group("MacOS" FILES ${APPLE_SOURCE})
         source_group("MacOS" FILES ${APPLE_INCLUDE})
         source_group("Resources" FILES ${APPLE_RESOURCES})
